@@ -437,6 +437,17 @@
             transform: scale(1.2);
         }
 
+        /* Only the painted shape is clickable, not the transparent corners of the SVG box,
+           so a neighboring pin's empty corners can't steal a click. */
+        .custom-triangle-marker, .custom-star-marker, .custom-trapezoid-marker,
+        .custom-hexagon-marker, .custom-diamond-marker { pointer-events: none; }
+        .custom-triangle-marker path, .custom-star-marker path, .custom-star-marker polygon,
+        .custom-trapezoid-marker path, .custom-trapezoid-marker polygon,
+        .custom-hexagon-marker path, .custom-hexagon-marker polygon,
+        .custom-diamond-marker path,
+        .custom-triangle-marker text, .custom-star-marker text, .custom-trapezoid-marker text,
+        .custom-hexagon-marker text, .custom-diamond-marker text { pointer-events: auto; }
+
         .spinner {
             display: inline-block;
             width: 16px;
@@ -2223,10 +2234,14 @@ function updateMap() {
             }
         });
 
-        if (state.markers.length > 0 && state.markers.length < 100) {
+        // Only auto-zoom when the search text itself changed (user searched),
+        // never on saves, reloads, or other redraws.
+        if (searchTerm && searchTerm !== state.lastFittedSearch &&
+            state.markers.length > 0 && state.markers.length < 100) {
             const group = L.featureGroup(state.markers.map(m => m.marker));
             state.map.fitBounds(group.getBounds().pad(0.1));
         }
+        state.lastFittedSearch = searchTerm;
         
     } catch (error) {
         console.error('Error in updateMap:', error);
@@ -2984,13 +2999,8 @@ async function saveMarkerData() {
         assignDriverColors();
         updateMap();
         
-        setTimeout(() => {
-            const dogId = getDogId(state.selectedRow);
-            const markerData = state.markerLookup.get(dogId);
-            if (markerData && markerData.marker) {
-                selectMarker(markerData.marker, state.selectedRow, state.selectedRow['_rowIndex'], markerData.group);
-            }
-        }, 100);
+        // Close the editor after saving instead of re-opening it on the saved dog.
+        clearSingleSelection();
         
         showNotification('Saving to Google Sheets...', 'info', 1000);
         
@@ -3169,14 +3179,18 @@ async function bulkUpdateSelected() {
     }
 }
 
-function cancelEdit() {
-    if (state.selectedMarker && state.selectedRow) {
-        const markerData = state.markers.find(m => m && m.marker === state.selectedMarker);
-        if (markerData) {
-            const index = state.selectedRow['_rowIndex'] ?? state.allData.indexOf(state.selectedRow);
-            selectMarker(state.selectedMarker, state.selectedRow, index, markerData.group);
-        }
+function clearSingleSelection() {
+    state.selectedMarker = null;
+    state.selectedRow = null;
+    const detailsContent = document.getElementById('detailsContent');
+    if (detailsContent) {
+        detailsContent.innerHTML = '<div class="no-selection">Click a marker to edit</div>';
     }
+}
+
+function cancelEdit() {
+    clearSingleSelection();
+    updateMap();
 }
 
 // ==================== INITIALIZATION ====================
